@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Bot, Building2, Check, ChevronDown, CircleHelp, Clock3, History, Lightbulb, Plus, ShoppingCart, SkipForward, Star, Trophy, Truck, UserRound, Volume2, VolumeX } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { BONUS_CARDS, BRICK_BUDGET, BUILDINGS, BUILDING_TYPES, buildLimit, bricksLeft, canPlaceBricks, CARD_TYPES, createMatch, delivery, isCopyCoolingDown, isSiteOpen, maxBuildLimit, playMove, SKIP_TURN, turnsUntilOpen } from '../game/engine'
@@ -240,9 +240,12 @@ interface Session {
   setup: GameSetup
 }
 
+type GameModal = 'help' | 'setup'
+
 export function App() {
   const [session, setSession] = useState<Session>(() => ({ match: createMatch(), setup: DEFAULT_SETUP }))
-  const [modal, setModal] = useState<'help' | 'setup'>()
+  const [modal, setModal] = useState<GameModal>()
+  const modalOpener = useRef<HTMLButtonElement>(undefined)
   const [focused, focus] = useState<number>()
   const [chosenBricks, chooseBricks] = useState<number>()
   const [chosenCard, chooseCard] = useState<BonusCard>()
@@ -254,6 +257,13 @@ export function App() {
   const sitesOpen = match.sites.some((_, site) => isSiteOpen(match, site))
   const canChooseBricks = Boolean(load && !botTurn && sitesOpen && buildLimit(match, load, chosenCard) > 0)
   const canBuild = canChooseBricks && amount > 0
+
+  useLayoutEffect(() => {
+    if (modal) return
+    const opener = modalOpener.current
+    modalOpener.current = undefined
+    opener?.focus({ preventScroll: true })
+  }, [modal])
 
   useEffect(() => {
     if (!botTurn || modal) return
@@ -287,6 +297,11 @@ export function App() {
       worker?.terminate()
     }
   }, [botTurn, match, modal, session, setup.difficulty])
+
+  function openModal(kind: GameModal, opener: HTMLButtonElement) {
+    modalOpener.current = opener
+    setModal(kind)
+  }
 
   function start(next: GameSetup, rematch = false) {
     const count = playerCount(next)
@@ -339,8 +354,8 @@ export function App() {
           title={audio.enabled ? 'Mute sound' : 'Turn sound on'} data-sound="handled" onClick={audio.toggle}>
           {audio.enabled ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
         </button>
-        <button type="button" className="button glass header-action header-help" onClick={() => setModal('help')}><CircleHelp size={17} aria-hidden="true" /> How to play</button>
-        <button type="button" className="button primary header-action" data-sound="wood" onClick={() => setModal('setup')}><Plus size={17} aria-hidden="true" /> New game</button>
+        <button type="button" className="button glass header-action header-help" onClick={event => openModal('help', event.currentTarget)}><CircleHelp size={17} aria-hidden="true" /> How to play</button>
+        <button type="button" className="button primary header-action" data-sound="wood" onClick={event => openModal('setup', event.currentTarget)}><Plus size={17} aria-hidden="true" /> New game</button>
       </div>
     </header>
     <main className="shell game-layout">
