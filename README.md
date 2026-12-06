@@ -23,7 +23,7 @@ Open [localhost:5173](http://localhost:5173) or the URL printed by Vite. The gam
 
 - **Play with friends.** Choose **New game** → **Pass & play**, select 2 to 6 players, and choose **Start game**. Hand the device to the next player when their name is marked **Current turn**.
 - **Play against the computer.** Choose **New game** → **Vs. computer**, select a difficulty and who goes first, then choose **Start game**.
-- **Change the city.** Use **New game** to choose 1 to 12 building sites and set each player's first-turn limit from 1 to 7 bricks. The default city has a House, a Workshop, and a Tower.
+- **Change the city.** Use **New game** to choose 1 to 12 building sites and set a shared per-turn limit from 1 to 30 bricks. The default city has a House, a Workshop, and a Tower.
 - **Read the rules or turn on sound.** The question-mark button opens **How to play**. Sound starts off, and the speaker button enables or mutes it.
 
 ## Game rules
@@ -35,35 +35,35 @@ Collect the most stars in **6 rounds**. Everyone gets one turn per round. The pe
 ### Take a turn
 
 1. Check which player is marked **Current turn** above the map.
-2. Choose how many bricks to place. Each player starts with **12 bricks for the whole game**. The default limit is **2** on your first turn and **3** on later turns, before bonuses.
-3. Select **one** building using its numbered marker on the map or its row under **Building sites**. You spend only the bricks that fit, and play moves to the next player.
+2. Choose how many bricks to place. Each player starts with **30 bricks for the whole game** and can use up to **10 per turn** by default.
+3. Select **one** building using its letter on the map or its matching row under **Building sites**. You spend only the bricks that fit, and play moves to the next player.
 
-**Example.** A House needs two more bricks. Mia places one. Leo places the last brick on the next turn, so Leo earns both stars.
+**Example.** A House needs four more bricks. Mia places three. Leo places the last brick on the next turn, so Leo earns both stars.
 
-Choose **Skip turn** to save your bricks and use one of your two skips. When you have no legal build, **Pass turn** ends the turn without spending a skip.
+Choose **Skip turn** to use one of your two skips and lose half of your remaining bricks. The loss rounds up, so 15 bricks cost 8. When you have no legal build, **Pass turn** lets you keep your supplies and skips.
 
 ### Building sites
 
-When you build on a site, other sites of the same kind are unavailable to the next player for one turn. The next player can still build on your site if it needs bricks.
+After you build, untouched sites of the same type cool down for one turn. The next player can continue any site you worked on that still needs bricks.
 
 A finished site stays closed until every player, including the player who finished it, takes one more turn. Skips and passes count. The site then reopens with zero bricks placed.
 
 | Building | Bricks left at the start | Bricks needed after reopening | Stars for finishing |
 | --- | ---: | ---: | ---: |
-| House | 2 | 3 | 2 |
-| Library | 3 | 4 | 3 |
-| Workshop | 4 | 5 | 4 |
-| Apartments | 4 | 6 | 5 |
-| Tower | 6 | 7 | 7 |
+| House | 4 | 5 | 2 |
+| Library | 6 | 7 | 3 |
+| Workshop | 6 | 9 | 4 |
+| Apartments | 10 | 12 | 5 |
+| Tower | 14 | 15 | 7 |
 
 ### Bonus cards
 
-Each player starts with one of each card. Select at most one card before building. A card is spent when you build with it.
+The whole table shares one copy of each card. Each player can use one card per game. Select a card before building to spend it on that move.
 
 | Card | Effect |
 | --- | --- |
-| **Double Load** | Doubles the number of bricks you can place this turn, up to the number left in your own supply. |
-| **Brick Cart** | Raises the turn limit by two and supplies the first two bricks for free. You can use it even if your supply is empty. |
+| **Double Load** | Each brick spent from your supply places up to two bricks at one site. Choose 5 to place up to 10. |
+| **Split Build** | Choose bricks and a site, then repeat at a different site. Both placements resolve together and share the turn limit. |
 
 ## Computer strategies
 
@@ -71,7 +71,7 @@ Each player starts with one of each card. Select at most one card before buildin
 | --- | --- |
 | **Easy** | Picks the largest immediate star reward. When it can't finish a site, it favors a larger future reward. |
 | **Normal** | Looks up to three moves ahead using the projected stars, opportunities to finish buildings, and remaining resources. |
-| **Hard** | Uses iterative deepening, alpha–beta pruning, and a cache to look up to twelve moves ahead. It runs in a Web Worker with a 120,000-node search budget and falls back to Normal if the worker fails or times out. |
+| **Hard** | Uses iterative deepening, alpha–beta pruning, and a cache to look up to twelve moves ahead. It runs in a Web Worker with a 180,000-node search budget and falls back to Normal if the worker fails or times out. |
 
 Open **Think it through** during a game to compare the Easy and Normal suggestions for the current position.
 

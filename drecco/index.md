@@ -15,16 +15,16 @@ Game sound is off when the page opens. Use the speaker button at the top to turn
 
 ### On your turn
 
-1. Click or tap how many bricks to place, then choose one building on the map or in **Building sites**.
+1. Click or tap how many bricks to place, then choose one building by its letter on the map or in **Building sites**.
 2. If you place the last needed brick, you earn all of that building’s stars. If you picked more bricks than the site needs, you spend only the bricks that fit.
 
-Each player has 12 bricks for the game. The default opening limit is 2 bricks per player, and later turns allow up to 3 before bonuses. You can skip twice per game to save bricks. If you have no legal build, **Pass turn** is free.
+Each player starts with 30 bricks for the game. By default, you can use up to 10 per turn. You can skip twice per game. Each skip costs half of your remaining bricks, with the loss rounded up. If you have no legal build, **Pass turn** lets you keep your bricks and skips.
 
 ### Sites and bonus cards
 
-- **Cooldown.** When you put bricks on a site, the other sites of the same type are unavailable to the next player for one turn. That player can continue your site if it is still unfinished.
+- **Cooldown.** After you build, untouched sites of the same type cool down for one turn. The next player can continue any site you worked on that still needs bricks.
 - **Reopening.** When a site is finished, it closes until all players have taken one more turn, including the player who finished it. A skip or pass counts. The site returns with an empty foundation and can be completed again.
-- **Double Load.** Once per game, double the current placement limit, using your own supply.
-- **Brick Cart.** Once per game, add up to two bricks to your placement limit. The first two bricks you place are free.
+- **Double Load.** Each brick spent from your supply places up to two at one site. Choose 5 to place up to 10.
+- **Split Build.** Choose bricks and a site, then repeat at a different site. Both placements resolve together and share your turn limit.
 
-Select a bonus card before placing bricks. You can use one card per build, and it is spent when you build. Select **New game** to set the computer difficulty, choose sites, or change the opening limits.
+Everyone shares one copy of each bonus card. Each player can use one card per game. Select a card before you build. Select **New game** to set the computer difficulty, choose sites, or change the per-turn brick limit.

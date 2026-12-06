@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Bot, Minus, Plus, Star, Users } from 'lucide-react'
-import { BRICK_BUDGET, BUILDINGS, BUILDING_TYPES, DEFAULT_STARTING_BRICKS, MAX_PLAYERS, MAX_SITES, MAX_STARTING_BRICKS, MIN_PLAYERS, TURN_LIMIT } from '../game/engine'
+import { BRICK_BUDGET, BUILDINGS, BUILDING_TYPES, DEFAULT_TURN_LIMIT, MAX_PLAYERS, MAX_SITES, MIN_PLAYERS } from '../game/engine'
 import type { Building } from '../game/engine'
 import { DIFFICULTIES, DIFFICULTY_NAMES } from '../game/planner'
 import type { Difficulty } from '../game/planner'
@@ -12,7 +12,7 @@ export interface GameSetup {
   difficulty: Difficulty
   players: number
   firstPlayer: 0 | 1
-  firstTrucks: readonly number[]
+  turnLimit: number
   buildings: Record<Building, number>
 }
 
@@ -21,7 +21,7 @@ export const DEFAULT_SETUP: GameSetup = {
   difficulty: 'normal',
   players: 2,
   firstPlayer: 0,
-  firstTrucks: Array.from({ length: MAX_PLAYERS }, () => DEFAULT_STARTING_BRICKS),
+  turnLimit: DEFAULT_TURN_LIMIT,
   buildings: { house: 1, library: 0, commercial: 1, apartment: 0, skyscraper: 1 },
 }
 
@@ -47,7 +47,6 @@ export function Setup({ initial, start, close }: {
 }) {
   const [draft, setDraft] = useState(initial)
   const total = BUILDING_TYPES.reduce((sum, building) => sum + draft.buildings[building], 0)
-  const count = playerCount(draft)
 
   function changeBuildings(kind: Building, change: number) {
     setDraft(current => {
@@ -96,22 +95,14 @@ export function Setup({ initial, start, close }: {
           <p className="field-note">Take turns on this device.</p>
         </fieldset>}
         <fieldset>
-          <legend>First-turn limits</legend>
-          <p className="field-note opening-limit-note">Each player has {BRICK_BUDGET} bricks for the game. Later turns have a limit of {TURN_LIMIT}.</p>
-          <div className="load-options">
-            {Array.from({ length: count }, (_, index) => {
-              const name = playerName(draft, index)
-              return <label key={index} className={`load-option player-${index}`}>
-                <span><i className="player-dot" /> {name}</span>
-                <select aria-label={`First-turn limit for ${name}`} value={draft.firstTrucks[index]} onChange={event => {
-                  const bricks = Number(event.target.value)
-                  setDraft(current => ({ ...current, firstTrucks: current.firstTrucks.map((value, player) => player === index ? bricks : value) }))
-                }}>
-                  {Array.from({ length: MAX_STARTING_BRICKS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-                </select>
-              </label>
-            })}
-          </div>
+          <legend>Brick supply</legend>
+          <label className="load-option">
+            <span>Bricks per turn</span>
+            <select value={draft.turnLimit} onChange={event => setDraft({ ...draft, turnLimit: Number(event.target.value) })}>
+              {Array.from({ length: BRICK_BUDGET }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
+            </select>
+          </label>
+          <p className="field-note">Each player starts with {BRICK_BUDGET} bricks for the game.</p>
         </fieldset>
       </div>
       <section className="setup-buildings" aria-labelledby="buildings-title">

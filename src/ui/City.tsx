@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Map as MapIcon, Navigation, Star } from 'lucide-react'
-import { BUILDINGS, bricksLeft, delivery, isCopyCoolingDown, ROUNDS, turnsUntilOpen } from '../game/engine'
-import type { Match } from '../game/engine'
+import { BUILDINGS, bricksLeft, delivery, isCopyCoolingDown, siteLabel, turnsUntilOpen } from '../game/engine'
+import type { Match, Placement } from '../game/engine'
 import { BUILD_DURATION, completionTime, createTownRenderer, plots, TOWN_HEIGHT, TOWN_WIDTH, townProjection } from './town'
 import type { BuildAnimation } from './town'
 
@@ -88,8 +88,9 @@ function TownCanvas({ match, focused, reduced }: { match: Match; focused?: numbe
     const latest = match.moves.at(-1)
     const animations = animationsRef.current
     if (previous.sites !== match.sites || reduced) animations.clear()
-    else if (latest && latest.site !== null && match.moves.length > previous.moves.length) {
-      animations.set(latest.site, { move: latest, start: performance.now() })
+    else if (latest?.placements && match.moves.length > previous.moves.length) {
+      const start = performance.now()
+      for (const placement of latest.placements) animations.set(placement.site, { placement, start })
     }
     lastMatch.current = match
 
@@ -123,8 +124,9 @@ function TownCanvas({ match, focused, reduced }: { match: Match; focused?: numbe
   </>
 }
 
-export function City({ match, disabled, focused, focus, build }: {
+export function City({ match, queued, disabled, focused, focus, build }: {
   match: Match
+  queued?: Placement
   disabled: boolean
   focused: number | undefined
   focus: (site?: number) => void
@@ -144,8 +146,8 @@ export function City({ match, disabled, focused, focus, build }: {
       <header className="map-toolbar">
         <h2 id="city-title" className="glass"><MapIcon size={16} aria-hidden="true" /> City map</h2>
         <div className="round glass">
-          <strong>Round {round ?? ROUNDS} <span>of {ROUNDS}</span></strong>
-          <div className="round-track" aria-hidden="true">{Array.from({ length: ROUNDS }, (_, index) =>
+          <strong>Round {round ?? match.rounds} <span>of {match.rounds}</span></strong>
+          <div className="round-track" aria-hidden="true">{Array.from({ length: match.rounds }, (_, index) =>
             <i key={index} className={!round || index + 1 < round ? 'settled' : index + 1 === round ? 'current' : ''} />,
           )}</div>
         </div>
@@ -158,26 +160,31 @@ export function City({ match, disabled, focused, focus, build }: {
         const remaining = bricksLeft(match, site)
         const reopening = turnsUntilOpen(match, site)
         const closed = reopening > 0 || isCopyCoolingDown(match, site)
+        const selected = queued?.site === site
         const position = {
           left: (left / TOWN_WIDTH * 100) + '%',
           top: (top / TOWN_HEIGHT * 100) + '%',
           '--lot-layer': depthOrder.indexOf(site) + 1,
         } as CSSProperties
         return <div key={site} className="map-lot" style={position}>
-          <button type="button" className={`map-target type-${kind}${focused === site ? ' highlighted' : ''}${closed ? ' site-closed' : ''}`}
-            disabled={disabled || closed} data-sound="handled"
-            aria-label={`Map site ${site + 1}, ${project.name}, ${remaining} ${remaining === 1 ? 'brick' : 'bricks'} left, ${project.stars} stars`}
-            aria-description={reopening ? `Reopens in ${reopening} ${reopening === 1 ? 'turn' : 'turns'}` : closed ? 'Cooldown for 1 turn' : undefined}
+          <button type="button" className={`map-target type-${kind}${focused === site ? ' highlighted' : ''}${closed ? ' site-closed' : ''}${selected ? ' site-selected' : ''}`}
+            disabled={disabled || closed || selected} data-sound="handled"
+            aria-label={`Map site ${siteLabel(site)}, ${project.name}, ${remaining} ${remaining === 1 ? 'brick' : 'bricks'} left, ${project.stars} stars`}
+            aria-description={selected ? `${queued.bricks} ${queued.bricks === 1 ? 'brick' : 'bricks'} queued`
+              : reopening ? `Reopens in ${reopening} ${reopening === 1 ? 'turn' : 'turns'}` : closed ? 'Cooldown for 1 turn' : undefined}
             onPointerEnter={() => focus(site)} onPointerLeave={() => focus()} onFocus={() => focus(site)} onBlur={() => focus()}
             onClick={() => build(site)}>
-            <span className="site-badge" aria-hidden="true">{site + 1}</span>
+            <span className="site-badge" aria-hidden="true">{siteLabel(site)}</span>
           </button>
-          {recent.map((move, index) => move.site === site && move.stars > 0 && <motion.span
-            key={match.moves.length - recent.length + index} className="map-reward" aria-hidden="true"
-            initial={{ opacity: 0, y: 4 }} animate={reduced ? { opacity: [0, 1, 0] } : { opacity: [0, 1, 1, 0], y: [4, 0, -14, -24], scale: [.87, 1, 1, 1] }}
-            transition={reduced ? { duration: .68 } : { delay: completionTime(move.bricks) / 1000, duration: .70, times: [0, .20, .68, 1] }}>
-            +{move.stars} <Star size={14} />
-          </motion.span>)}
+          {recent.map((move, index) => {
+            const finish = move.placements?.find(placement => placement.site === site && placement.stars > 0)
+            if (!finish) return null
+            return <motion.span key={match.moves.length - recent.length + index} className="map-reward" aria-hidden="true"
+              initial={{ opacity: 0, y: 4 }} animate={reduced ? { opacity: [0, 1, 0] } : { opacity: [0, 1, 1, 0], y: [4, 0, -14, -24], scale: [.87, 1, 1, 1] }}
+              transition={reduced ? { duration: .68 } : { delay: completionTime(finish.bricks) / 1000, duration: .70, times: [0, .20, .68, 1] }}>
+              +{finish.stars} <Star size={14} />
+            </motion.span>
+          })}
         </div>
       })}
     </div>

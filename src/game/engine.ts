@@ -1,9 +1,9 @@
 export const BUILDINGS = {
-  house: { name: 'House', bricks: 3, stars: 2, foundation: 1 },
-  library: { name: 'Library', bricks: 4, stars: 3, foundation: 1 },
-  commercial: { name: 'Workshop', bricks: 5, stars: 4, foundation: 1 },
-  apartment: { name: 'Apartments', bricks: 6, stars: 5, foundation: 2 },
-  skyscraper: { name: 'Tower', bricks: 7, stars: 7, foundation: 1 },
+  house: { name: 'House', bricks: 5, stars: 2, foundation: 1 },
+  library: { name: 'Library', bricks: 7, stars: 3, foundation: 1 },
+  commercial: { name: 'Workshop', bricks: 9, stars: 4, foundation: 3 },
+  apartment: { name: 'Apartments', bricks: 12, stars: 5, foundation: 2 },
+  skyscraper: { name: 'Tower', bricks: 15, stars: 7, foundation: 1 },
 } as const
 
 export type Building = keyof typeof BUILDINGS
@@ -13,106 +13,116 @@ export const DEFAULT_SITES: readonly Building[] = ['house', 'commercial', 'skysc
 export const MIN_PLAYERS = 2
 export const MAX_PLAYERS = 6
 export const MAX_SITES = 12
-export const MAX_STARTING_BRICKS = 7
-export const DEFAULT_STARTING_BRICKS = 2
-export const TURN_LIMIT = 3
-export const BRICK_BUDGET = 12
+export const DEFAULT_TURN_LIMIT = 10
+export const BRICK_BUDGET = 30
 export const ROUNDS = 6
 export const SKIP_LIMIT = 2
 
 export const BONUS_CARDS = {
-  doubleLoad: { name: 'Double Load', description: 'Double this turn’s limit' },
-  brickCart: { name: 'Brick Cart', description: 'Place up to 2 free bricks' },
+  doubleLoad: { name: 'Double Load', description: '2× bricks placed' },
+  splitBuild: { name: 'Split Build', description: 'Build at 2 sites' },
 } as const
 
 export type BonusCard = keyof typeof BONUS_CARDS
-export const CARD_TYPES: readonly BonusCard[] = ['doubleLoad', 'brickCart']
-const CART_BRICKS = 2
+export const CARD_TYPES: readonly BonusCard[] = ['doubleLoad', 'splitBuild']
 
-const LATER_LOADS = Array.from({ length: ROUNDS - 1 }, () => TURN_LIMIT)
-
-export interface BuildAction {
+export interface Placement {
   site: number
   bricks: number
+}
+
+export interface BuildAction {
+  placements: readonly Placement[]
   card?: BonusCard
 }
 
 interface PassAction {
-  site: null
-  bricks: 0
+  placements: null
 }
 
-export const SKIP_TURN: PassAction = { site: null, bricks: 0 }
+export const SKIP_TURN: PassAction = { placements: null }
 export type TurnAction = BuildAction | PassAction
-export interface BuildMove extends BuildAction {
-  player: number
+
+export interface PlacementResult extends Placement {
   before: number
   stars: number
 }
-export type Move = BuildMove | (PassAction & { player: number; stars: 0; forced?: true })
+
+interface BuildMove {
+  player: number
+  placements: readonly PlacementResult[]
+  card?: BonusCard
+  stars: number
+}
+
+export type Move = BuildMove | (PassAction & { player: number; stars: 0; lostBricks: number; forced?: true })
 
 interface MatchOptions {
   sites?: readonly Building[]
-  startingBricks?: readonly number[]
-  laterLoads?: readonly number[]
+  players?: number
+  turnLimit?: number
+  rounds?: number
   firstPlayer?: number
 }
 
 export interface Match {
   sites: readonly Building[]
   firstPlayer: number
-  startingBricks: readonly number[]
-  laterLoads: readonly number[]
+  turnLimit: number
+  rounds: number
   progress: readonly number[]
   reopensAt: readonly number[]
   reserves: readonly number[]
   skips: readonly number[]
-  cards: readonly (readonly BonusCard[])[]
+  cards: Readonly<Record<BonusCard, number | null>>
   scores: readonly number[]
   moves: readonly Move[]
 }
 
 export function createMatch({
   sites = DEFAULT_SITES,
-  startingBricks = [DEFAULT_STARTING_BRICKS, DEFAULT_STARTING_BRICKS],
-  laterLoads = LATER_LOADS,
+  players = MIN_PLAYERS,
+  turnLimit = DEFAULT_TURN_LIMIT,
+  rounds = ROUNDS,
   firstPlayer = 0,
 }: MatchOptions = {}): Match {
-  const validLoad = (load: number) => Number.isInteger(load) && load >= 1 && load <= MAX_STARTING_BRICKS
-  if (startingBricks.length < MIN_PLAYERS || startingBricks.length > MAX_PLAYERS || !startingBricks.every(validLoad) ||
-    !Number.isInteger(firstPlayer) || firstPlayer < 0 || firstPlayer >= startingBricks.length) {
-    throw new Error('Choose two to six players with valid opening limits.')
+  if (!Number.isInteger(players) || players < MIN_PLAYERS || players > MAX_PLAYERS ||
+    !Number.isInteger(firstPlayer) || firstPlayer < 0 || firstPlayer >= players) {
+    throw new Error('Choose two to six players and a valid first player.')
   }
   if (!sites.length || sites.length > MAX_SITES || !sites.every(site => Object.hasOwn(BUILDINGS, site))) {
     throw new Error('Choose one to twelve building sites.')
   }
-  if (!laterLoads.every(validLoad)) throw new Error('Turn limits must be whole numbers of bricks.')
+  if (!Number.isInteger(turnLimit) || turnLimit < 1 || turnLimit > BRICK_BUDGET) {
+    throw new Error(`Choose a per-turn brick limit from 1 to ${BRICK_BUDGET}.`)
+  }
+  if (!Number.isInteger(rounds) || rounds < 1) throw new Error('Choose at least one round.')
   return {
     sites: [...sites],
     firstPlayer,
-    startingBricks: [...startingBricks],
-    laterLoads: [...laterLoads],
+    turnLimit,
+    rounds,
     progress: sites.map(site => BUILDINGS[site].foundation),
     reopensAt: sites.map(() => 0),
-    reserves: startingBricks.map(() => BRICK_BUDGET),
-    skips: startingBricks.map(() => SKIP_LIMIT),
-    cards: startingBricks.map(() => [...CARD_TYPES]),
-    scores: startingBricks.map(() => 0),
+    reserves: Array.from({ length: players }, () => BRICK_BUDGET),
+    skips: Array.from({ length: players }, () => SKIP_LIMIT),
+    cards: { doubleLoad: null, splitBuild: null },
+    scores: Array.from({ length: players }, () => 0),
     moves: [],
   }
 }
 
-export function deliveryAt(match: Match, turn: number, reserves = match.reserves) {
-  const count = match.startingBricks.length
-  const round = Math.floor(turn / count)
-  if (round > match.laterLoads.length) return
+export function delivery(match: Match, ahead = 0) {
+  const count = match.scores.length
+  const turn = match.moves.length + ahead
+  const round = Math.floor(turn / count) + 1
+  if (round > match.rounds) return
   const player = (match.firstPlayer + turn) % count
-  const limit = round === 0 ? match.startingBricks[player] : match.laterLoads[round - 1]
-  return { player, round: round + 1, bricks: Math.min(limit, reserves[player]) }
+  return { player, round, bricks: Math.min(match.turnLimit, match.reserves[player]) }
 }
 
-export function delivery(match: Match, ahead = 0) {
-  return deliveryAt(match, match.moves.length + ahead)
+export function siteLabel(site: number) {
+  return String.fromCharCode('A'.charCodeAt(0) + site)
 }
 
 export function bricksLeft(match: Match, site: number) {
@@ -123,68 +133,88 @@ export function turnsUntilOpen(match: Match, site: number) {
   return Math.max(0, match.reopensAt[site] - match.moves.length)
 }
 
-export function reopeningTurn(match: Match, completionTurn: number) {
+function reopeningTurn(match: Match, completionTurn: number) {
   return completionTurn + match.scores.length + 1
 }
 
 export function isCopyCoolingDown(match: Match, site: number) {
-  const previousSite = match.moves.at(-1)?.site
-  return previousSite != null && previousSite !== site && match.sites[previousSite] === match.sites[site]
+  const previous = match.moves.at(-1)?.placements
+  return Boolean(previous?.some(placement => match.sites[placement.site] === match.sites[site]) &&
+    previous.every(placement => placement.site !== site))
 }
 
 export function isSiteOpen(match: Match, site: number, ahead = 0) {
   return turnsUntilOpen(match, site) <= ahead && (ahead > 0 || !isCopyCoolingDown(match, site))
 }
 
-export function buildLimit(match: Match, load: NonNullable<ReturnType<typeof delivery>>, card?: BonusCard) {
-  if (!card) return load.bricks
-  if (!match.cards[load.player].includes(card)) return 0
-  return card === 'doubleLoad' ? Math.min(load.bricks * 2, match.reserves[load.player]) : load.bricks + CART_BRICKS
+export function isCardAvailable(match: Match, player: number, card: BonusCard) {
+  return match.cards[card] === null && match.cards.doubleLoad !== player && match.cards.splitBuild !== player
 }
 
 export function maxBuildLimit(match: Match, load: ReturnType<typeof delivery>) {
   if (!load) return 0
-  return Math.max(buildLimit(match, load), ...match.cards[load.player].map(card => buildLimit(match, load, card)))
+  return isCardAvailable(match, load.player, 'doubleLoad') ? load.bricks * 2 : load.bricks
 }
 
 export function canPlaceBricks(match: Match, load = delivery(match)) {
-  return maxBuildLimit(match, load) > 0 && match.sites.some((_, site) => isSiteOpen(match, site))
+  return Boolean(load && load.bricks > 0 && match.sites.some((_, site) => isSiteOpen(match, site)))
+}
+
+export function skipPenalty(reserves: number) {
+  return Math.ceil(reserves / 2)
 }
 
 export function playMove(match: Match, action: TurnAction): Match {
   const load = delivery(match)
   if (!load) return match
-  const { site, bricks: requested } = action
-  if (site === null) {
-    if (requested !== 0) return match
+  const { player } = load
+  if (action.placements === null) {
     const forced = !canPlaceBricks(match, load)
-    if (!forced && match.skips[load.player] === 0) return match
-    const skips = forced ? match.skips : match.skips.map((left, player) => player === load.player ? left - 1 : left)
+    if (!forced && match.skips[player] === 0) return match
+    const lostBricks = forced ? 0 : skipPenalty(match.reserves[player])
     return {
-      ...match, skips,
-      moves: [...match.moves, { ...SKIP_TURN, player: load.player, stars: 0, ...(forced ? { forced: true as const } : {}) }],
+      ...match,
+      skips: forced ? match.skips : match.skips.map((left, index) => index === player ? left - 1 : left),
+      reserves: forced ? match.reserves : match.reserves.map((left, index) => index === player ? left - lostBricks : left),
+      moves: [...match.moves, { ...SKIP_TURN, player, stars: 0, lostBricks, ...(forced ? { forced: true as const } : {}) }],
     }
   }
-  const { card } = action
-  if (!Number.isInteger(site) || site < 0 || site >= match.sites.length ||
-    !Number.isInteger(requested) || requested < 1 || requested > buildLimit(match, load, card) || !isSiteOpen(match, site)) return match
 
-  const project = BUILDINGS[match.sites[site]]
-  const before = match.progress[site]
-  const remaining = project.bricks - before
-  const bricks = Math.min(requested, remaining)
-  const stars = bricks === remaining ? project.stars : 0
+  const { placements, card } = action
+  if (card && !isCardAvailable(match, player, card)) return match
+  if (card === 'splitBuild') {
+    if (placements.length !== 2 || placements[0].site === placements[1].site) return match
+  } else if (placements.length !== 1) return match
+
+  let requested = 0
+  for (const { site, bricks } of placements) {
+    if (!Number.isInteger(site) || site < 0 || site >= match.sites.length || !isSiteOpen(match, site) ||
+      !Number.isInteger(bricks) || bricks < 1) return match
+    requested += bricks
+  }
+  if (requested > load.bricks) return match
+
   const progress = [...match.progress]
   const reopensAt = [...match.reopensAt]
   const scores = [...match.scores]
   const reserves = [...match.reserves]
-  progress[site] = stars ? 0 : before + bricks
-  if (stars) reopensAt[site] = reopeningTurn(match, match.moves.length)
-  scores[load.player] += stars
-  reserves[load.player] -= card === 'brickCart' ? Math.max(0, bricks - CART_BRICKS) : bricks
-  const cards = card ? match.cards.map((hand, player) => player === load.player ? hand.filter(item => item !== card) : hand) : match.cards
+  const multiplier = card === 'doubleLoad' ? 2 : 1
+  let stars = 0
+  const results = placements.map(({ site, bricks: amount }) => {
+    const before = progress[site]
+    const remaining = bricksLeft(match, site)
+    const bricks = Math.min(amount * multiplier, remaining)
+    const earned = bricks === remaining ? BUILDINGS[match.sites[site]].stars : 0
+    progress[site] = earned ? 0 : before + bricks
+    if (earned) reopensAt[site] = reopeningTurn(match, match.moves.length)
+    stars += earned
+    reserves[player] -= Math.ceil(bricks / multiplier)
+    return { site, before, bricks, stars: earned }
+  })
+  scores[player] += stars
+  const cards = card ? { ...match.cards, [card]: player } : match.cards
   return {
     ...match, progress, reopensAt, scores, reserves, cards,
-    moves: [...match.moves, { player: load.player, site, before, bricks, stars, ...(card ? { card } : {}) }],
+    moves: [...match.moves, { player, placements: results, stars, ...(card ? { card } : {}) }],
   }
 }

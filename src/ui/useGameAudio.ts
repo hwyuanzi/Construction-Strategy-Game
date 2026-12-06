@@ -20,12 +20,14 @@ export function useGameAudio(match: Match, vsComputer: boolean) {
     if (previousMatch.current === match) return
     previousMatch.current = match
     const move = match.moves.at(-1)
-    if (move) audio.current?.turn({
+    if (!move || !audio.current) return
+    const finish = move.placements?.reduce((largest, placement) => placement.stars ? Math.max(largest, placement.bricks) : largest, 0)
+    audio.current.turn({
       stars: move.stars,
-      placed: move.site !== null,
+      placed: move.placements !== null,
       computer: vsComputer && move.player === 1,
       finished: !delivery(match),
-      scoreDelay: move.stars && !reduced ? completionTime(move.bricks) / 1000 : 0,
+      scoreDelay: finish && !reduced ? completionTime(finish) / 1000 : 0,
     })
   }, [match, reduced, vsComputer])
 

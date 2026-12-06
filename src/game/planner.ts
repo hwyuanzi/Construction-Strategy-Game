@@ -1,4 +1,4 @@
-import { BRICK_BUDGET, BUILDINGS, buildLimit, bricksLeft, delivery, isCopyCoolingDown, isSiteOpen, maxBuildLimit, playMove, SKIP_TURN, turnsUntilOpen } from './engine'
+import { BRICK_BUDGET, BUILDINGS, bricksLeft, CARD_TYPES, delivery, isCardAvailable, isCopyCoolingDown, isSiteOpen, maxBuildLimit, playMove, SKIP_TURN, turnsUntilOpen } from './engine'
 import type { BuildAction, Match, TurnAction } from './engine'
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const
@@ -13,33 +13,65 @@ interface BuildCandidate {
   reward: number
   stars: number
   left: number
+  placed: number
+}
+
+interface OpenSite {
+  site: number
+  copy?: number
+  left: number
+  stars: number
 }
 
 function candidates(match: Match, load: NonNullable<ReturnType<typeof delivery>>): TurnAction[] {
-  const seen = new Set<string>()
-  const builds: BuildCandidate[] = []
-  const base = load.bricks
-  const cards = match.cards[load.player]
+  const equivalentSites = new Map<string, OpenSite>()
   for (const [site, kind] of match.sites.entries()) {
     if (!isSiteOpen(match, site)) continue
     const left = bricksLeft(match, site)
-    const key = kind + left
-    if (seen.has(key)) continue
-    seen.add(key)
-    const stars = BUILDINGS[kind].stars
+    const key = `${kind}:${left}`
+    const existing = equivalentSites.get(key)
+    if (existing) existing.copy ??= site
+    else equivalentSites.set(key, { site, left, stars: BUILDINGS[kind].stars })
+  }
 
-    for (const card of [undefined, ...cards]) {
-      const limit = Math.min(left, buildLimit(match, load, card))
-      const first = card === 'doubleLoad' ? base + 1 : 1
-      for (let bricks = first; bricks <= limit; bricks++) {
-        const action = card ? { site, bricks, card } : { site, bricks }
-        builds.push({ action, left, stars, reward: left === bricks ? stars : 0 })
+  const builds: BuildCandidate[] = []
+  const sites = [...equivalentSites.values()]
+  const double = isCardAvailable(match, load.player, 'doubleLoad')
+  for (const { site, left, stars } of sites) {
+    for (let bricks = 1; bricks <= Math.min(left, load.bricks); bricks++) {
+      builds.push({ action: { placements: [{ site, bricks }] }, left, stars, placed: bricks, reward: left === bricks ? stars : 0 })
+    }
+    if (double) {
+      for (let bricks = 1; bricks <= Math.min(Math.ceil(left / 2), load.bricks); bricks++) {
+        const placed = Math.min(left, bricks * 2)
+        builds.push({ action: { placements: [{ site, bricks }], card: 'doubleLoad' }, left, stars, placed, reward: left === placed ? stars : 0 })
+      }
+    }
+  }
+
+  if (load.bricks >= 2 && isCardAvailable(match, load.player, 'splitBuild')) {
+    for (const [index, first] of sites.entries()) {
+      for (let next = index; next < sites.length; next++) {
+        const second = sites[next]
+        const sameGroup = index === next
+        const secondSite = sameGroup ? second.copy : second.site
+        if (secondSite === undefined) continue
+        for (let a = 1; a <= Math.min(first.left, load.bricks - 1); a++) {
+          // Swapping amounts between two identical copies gives the same position.
+          for (let b = sameGroup ? a : 1; b <= Math.min(second.left, load.bricks - a); b++) {
+            const reward = (first.left === a ? first.stars : 0) + (second.left === b ? second.stars : 0)
+            builds.push({
+              action: { placements: [{ site: first.site, bricks: a }, { site: secondSite, bricks: b }], card: 'splitBuild' },
+              left: first.left + second.left, stars: first.stars + second.stars, placed: a + b, reward,
+            })
+          }
+        }
       }
     }
   }
 
   builds.sort((a, b) => b.reward - a.reward || Number(Boolean(a.action.card)) - Number(Boolean(b.action.card)) ||
-    b.stars - a.stars || a.left - b.left || b.action.bricks - a.action.bricks)
+    b.stars - a.stars || a.left - b.left || b.placed - a.placed)
   const actions: TurnAction[] = builds.map(({ action }) => action)
   if (actions.length === 0 || match.skips[load.player] > 0) actions.push(SKIP_TURN)
   return actions
@@ -47,7 +79,7 @@ function candidates(match: Match, load: NonNullable<ReturnType<typeof delivery>>
 
 const NORMAL_DEPTH = 3
 const HARD_DEPTH = 12
-export const HARD_NODE_LIMIT = 120_000
+export const HARD_NODE_LIMIT = 180_000
 const LIMIT_REACHED = Symbol('search budget reached')
 
 interface SearchResult {
@@ -72,11 +104,11 @@ function opportunity(match: Match, bricks: number, ahead = 0) {
 }
 
 export function searchMove(match: Match, difficulty: Exclude<Difficulty, 'easy'>): SearchResult | undefined {
-  if (match.startingBricks.length !== 2) return
+  if (match.scores.length !== 2) return
   const load = delivery(match)
   if (!load) return
 
-  const remaining = (match.laterLoads.length + 1) * match.startingBricks.length - match.moves.length
+  const remaining = match.rounds * match.scores.length - match.moves.length
   const depthLimit = Math.min(difficulty === 'normal' ? NORMAL_DEPTH : HARD_DEPTH, remaining)
   const options = candidates(match, load)
   const cache = new Map<string, Entry>()
@@ -91,7 +123,8 @@ export function searchMove(match: Match, difficulty: Exclude<Difficulty, 'easy'>
       const rival = 1 - next.player
       const reply = delivery(position, 1)
       const reserveEdge = position.reserves[next.player] - position.reserves[rival]
-      const cardEdge = position.cards[next.player].length - position.cards[rival].length
+      const cardEdge = CARD_TYPES.reduce((edge, card) =>
+        edge + Number(isCardAvailable(position, next.player, card)) - Number(isCardAvailable(position, rival, card)), 0)
       const skipEdge = position.skips[next.player] - position.skips[rival]
       return opportunity(position, maxBuildLimit(position, next)) / 16 -
         opportunity(position, maxBuildLimit(position, reply), 1) / 32 +
@@ -100,9 +133,8 @@ export function searchMove(match: Match, difficulty: Exclude<Difficulty, 'easy'>
 
     const closed = position.sites.map((_, site) =>
       `${turnsUntilOpen(position, site)}${isCopyCoolingDown(position, site) ? 'c' : ''}`).join(',')
-    const hands = position.cards.map(hand => hand.map(card => card === 'doubleLoad' ? 'D' : 'C').join('')).join('/')
     const key = [position.moves.length, depth, position.reserves, position.progress, closed,
-      position.skips, hands].join(':')
+      position.skips, position.cards.doubleLoad, position.cards.splitBuild].join(':')
     const stored = cache.get(key)
     if (stored?.bound === 'exact') return stored.value
     if (stored?.bound === 'lower') alpha = Math.max(alpha, stored.value)

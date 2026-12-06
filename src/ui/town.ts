@@ -1,5 +1,5 @@
 import { BUILDINGS } from '../game/engine'
-import type { Building, BuildMove, Match } from '../game/engine'
+import type { Building, Match, PlacementResult } from '../game/engine'
 import { building, buildingShadow, roofHeight } from './townBuildings'
 import { painter } from './townPainter'
 import type { Painter, Project } from './townPainter'
@@ -10,7 +10,7 @@ export const TOWN_HEIGHT = 610
 export const BUILD_DURATION = 1080
 
 type Lot = [number, number]
-export type BuildAnimation = { move: BuildMove; start: number }
+export type BuildAnimation = { placement: PlacementResult; start: number }
 
 export const BUILDING_COLORS: Record<Building, string> = {
   house: '#9b4937',
@@ -228,17 +228,17 @@ function placementTime(brick: number, count: number, time: number) {
   return (time - brickStart(brick, count)) / BRICK_FALL
 }
 
-function animationLevel(move: BuildMove, time: number) {
-  let level = move.before
-  for (let brick = 0; brick < move.bricks; brick++) {
-    level += ease(clamp((placementTime(brick, move.bricks, time) - .68) / .32))
+function animationLevel(placement: PlacementResult, time: number) {
+  let level = placement.before
+  for (let brick = 0; brick < placement.bricks; brick++) {
+    level += ease(clamp((placementTime(brick, placement.bricks, time) - .68) / .32))
   }
-  return move.stars ? level * (1 - ease(clamp((time - .79) / .21))) : level
+  return placement.stars ? level * (1 - ease(clamp((time - .79) / .21))) : level
 }
 
-function paintBricks(paint: Painter, kind: Building, x: number, y: number, move: BuildMove, time: number, level: number) {
-  for (let i = 0; i < move.bricks; i++) {
-    const progress = placementTime(i, move.bricks, time)
+function paintBricks(paint: Painter, kind: Building, x: number, y: number, placement: PlacementResult, time: number, level: number) {
+  for (let i = 0; i < placement.bricks; i++) {
+    const progress = placementTime(i, placement.bricks, time)
     const u = x + (i % 3 - 1) * .31
     const v = y + (i % 2 ? .16 : -.15)
     const z = roofHeight(kind, level) + .065
@@ -357,19 +357,19 @@ export function createTownRenderer(ctx: CanvasRenderingContext2D, background: Ca
       plotPad(paint, x, y, match.sites[focused], true)
     }
     const levels = [...match.progress]
-    for (const [site, { move, start }] of animations) {
-      levels[site] = animationLevel(move, clamp((now - start) / BUILD_DURATION))
+    for (const [site, { placement, start }] of animations) {
+      levels[site] = animationLevel(placement, clamp((now - start) / BUILD_DURATION))
     }
     for (const [site, [x, y]] of lots.entries()) buildingShadow(paint, match.sites[site], x, y, levels[site])
     for (const piece of pieces) piece.draw(levels)
-    for (const [site, { move, start }] of animations) {
+    for (const [site, { placement, start }] of animations) {
       const [x, y] = lots[site]
       const kind = match.sites[site]
       const time = clamp((now - start) / BUILD_DURATION)
-      paintBricks(paint, kind, x, y, move, time, levels[site])
-      if (move.stars) {
-        const landing = completionTime(move.bricks) / BUILD_DURATION
-        const [px, py] = paint.project(x, y, roofHeight(kind, move.before + move.bricks) + .15)
+      paintBricks(paint, kind, x, y, placement, time, levels[site])
+      if (placement.stars) {
+        const landing = completionTime(placement.bricks) / BUILD_DURATION
+        const [px, py] = paint.project(x, y, roofHeight(kind, placement.before + placement.bricks) + .15)
         paintCelebration(ctx, px, py, (time - landing) / (1 - landing))
       }
     }
