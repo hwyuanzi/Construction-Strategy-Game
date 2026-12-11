@@ -9,22 +9,30 @@ iframe_container_height = 768
 
 ## Rules
 
-Last Brick is a turn-based construction game for two to six players on one device, or one player against the computer. Finish buildings to win stars. The player with the most stars after six rounds wins. Tied players share their rank.
+Finish buildings to earn stars. The most stars after six rounds wins. Everyone takes one turn per round, and players with the same score share a rank.
 
-Game sound is off when the page opens. Use the speaker button at the top to turn it on or mute it again.
+Play against the computer or open **New game** → **Pass & play** to share one device with two to six players. In **New game**, you can also choose the computer difficulty, set up one to twelve building sites, and change the shared turn limit from 1 to 30 bricks. Use the speaker button to turn sound on.
 
-### On your turn
+### Take a turn
 
-1. Click or tap how many bricks to place, then choose one building by its letter on the map or in **Building sites**.
-2. If you place the last needed brick, you earn all of that building’s stars. If you picked more bricks than the site needs, you spend only the bricks that fit.
+1. Look for **Current turn** on the player board. It also shows each player’s stars, brick supply, remaining skips, and bonus-card status.
+2. Choose a number of bricks, then select one site by its letter on the map or under **Building sites**. You spend only the bricks that fit.
+3. If you place the last brick, you earn all the stars for that building.
 
-Each player starts with 30 bricks for the game. By default, you can use up to 10 per turn. You can skip twice per game. Each skip costs half of your remaining bricks, with the loss rounded up. If you have no legal build, **Pass turn** lets you keep your bricks and skips.
+Each player starts with 30 bricks for the game and can use up to 10 from their supply per turn by default. You can **Skip turn** twice per game. Each skip costs half your remaining bricks, rounded up. When you have no legal build, **Pass turn** keeps your bricks and skips.
 
-### Sites and bonus cards
+### Closed sites
 
-- **Cooldown.** After you build, untouched sites of the same type cool down for one turn. The next player can continue any site you worked on that still needs bricks.
-- **Reopening.** When a site is finished, it closes until all players have taken one more turn, including the player who finished it. A skip or pass counts. The site returns with an empty foundation and can be completed again.
-- **Double Load.** Each brick spent from your supply places up to two at one site. Choose 5 to place up to 10.
-- **Split Build.** Choose bricks and a site, then repeat at a different site. Both placements resolve together and share your turn limit.
+- **Cooldown.** After you build, other sites of the same type close for one turn. The next player can continue any unfinished site you worked on.
+- **Reopening.** A finished site reopens empty after every player, including the player who finished it, takes one more turn. Skips and passes count.
 
-Everyone shares one copy of each bonus card. Each player can use one card per game. Select a card before you build. Select **New game** to set the computer difficulty, choose sites, or change the per-turn brick limit.
+The building list shows these statuses on the affected rows.
+
+### Bonus cards
+
+Each player gets one **Double Load** and one **Split Build** at the start of every round. Pick a card before building. After using it, you can use the other card for a separate build with your remaining turn limit, or choose **End turn**. Your turn ends automatically when the second card has no legal build.
+
+- **Double Load.** Place up to two bricks at one site for each brick spent from your supply. Choose 5 to place up to 10.
+- **Split Build.** Choose bricks and queue a site, then choose bricks and a different site. Both placements resolve together and share your turn limit. Use **Undo** to clear the first site before submitting.
+
+Open **How to play** in the game for an illustrated scoring example.

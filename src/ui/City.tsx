@@ -90,7 +90,13 @@ function TownCanvas({ match, focused, reduced }: { match: Match; focused?: numbe
     if (previous.sites !== match.sites || reduced) animations.clear()
     else if (latest?.placements && match.moves.length > previous.moves.length) {
       const start = performance.now()
-      for (const placement of latest.placements) animations.set(placement.site, { placement, start })
+      for (const placement of latest.placements) {
+        const { site, stars } = placement
+        if (stars && previous.reopensAt[site] === match.reopensAt[site]) continue
+        const before = previous.progress[site]
+        const bricks = placement.bricks - (before - placement.before)
+        if (bricks > 0) animations.set(site, { placement: { ...placement, before, bricks }, start })
+      }
     }
     lastMatch.current = match
 

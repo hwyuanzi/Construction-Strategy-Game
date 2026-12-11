@@ -2,15 +2,15 @@
 
 Last Brick is a turn-based strategy game about finishing buildings. Players share the same construction sites, and whoever places the last brick on a building earns all its stars.
 
-Play solo against the computer or share one device with 2 to 6 players. Haowen Yuan created Last Brick for NYU's Heuristic Problem Solving course and the Dr. Ecco game collection.
+Play solo against the computer or share one device with 2 to 6 players. The game runs entirely in the browser. Haowen Yuan created Last Brick for NYU’s Heuristic Problem Solving course and the Dr. Ecco game collection.
 
-![Isometric city map in Last Brick](drecco/thumbnail.png)
+![A golden brick lands on the Last Brick tower and earns seven stars](drecco/thumbnail.png)
 
 [Play locally](#play-locally) · [Game rules](#game-rules) · [Project structure](#project-structure) · [Development](#development) · [Dr. Ecco submission](#dr-ecco-submission)
 
 ## Play locally
 
-Install Node.js 22 and npm, then clone and start the project.
+Use Node.js **22.12 or later in the 22.x series** and npm. Install the locked dependencies and start the dev server from the repository root.
 
 ```sh
 git clone https://github.com/hwyuanzi/Construction-Strategy-Game.git
@@ -19,12 +19,12 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173) or the URL printed by Vite. The game opens in **Normal** mode against the computer.
+Open [localhost:5173](http://localhost:5173) or the URL printed by Vite. The game opens in **Normal** mode against the computer. To play from a single file, run `npm run build:drecco` and open `dist/drecco/iframe.html` directly in your browser.
 
 - **Play with friends.** Choose **New game** → **Pass & play**, select 2 to 6 players, and choose **Start game**. Hand the device to the next player when their name is marked **Current turn**.
 - **Play against the computer.** Choose **New game** → **Vs. computer**, select a difficulty and who goes first, then choose **Start game**.
 - **Change the city.** Use **New game** to choose 1 to 12 building sites and set a shared per-turn limit from 1 to 30 bricks. The default city has a House, a Workshop, and a Tower.
-- **Read the rules or turn on sound.** The question-mark button opens **How to play**. Sound starts off, and the speaker button enables or mutes it.
+- **Read the rules or turn on sound.** Open **How to play** for the rules and an illustrated scoring example. Sound starts off. The speaker button enables or mutes it.
 
 ## Game rules
 
@@ -34,7 +34,7 @@ Collect the most stars in **6 rounds**. Everyone gets one turn per round. The pe
 
 ### Take a turn
 
-1. Check which player is marked **Current turn** above the map.
+1. Find **Current turn** on the player board above the map. Each player card shows stars, remaining bricks, skips, and bonus-card availability.
 2. Choose how many bricks to place. Each player starts with **30 bricks for the whole game** and can use up to **10 per turn** by default.
 3. Select **one** building using its letter on the map or its matching row under **Building sites**. You spend only the bricks that fit, and play moves to the next player.
 
@@ -44,7 +44,7 @@ Choose **Skip turn** to use one of your two skips and lose half of your remainin
 
 ### Building sites
 
-After you build, untouched sites of the same type cool down for one turn. The next player can continue any site you worked on that still needs bricks.
+After you build, untouched sites of the same type cool down for one turn. The next player can continue any site you worked on that still needs bricks. The affected building row shows **Cooldown** or the number of turns until it reopens.
 
 A finished site stays closed until every player, including the player who finished it, takes one more turn. Skips and passes count. The site then reopens with zero bricks placed.
 
@@ -58,12 +58,12 @@ A finished site stays closed until every player, including the player who finish
 
 ### Bonus cards
 
-The whole table shares one copy of each card. Each player can use one card per game. Select a card before building to spend it on that move.
+Each player starts every round with one **Double Load** and one **Split Build**. You can use each card once that round. Pick a card before building. After the first card, you can play the other card as a separate build or choose **End turn**. Both builds share your turn's brick limit. If you run out of bricks or open sites for the second card, your turn ends automatically.
 
 | Card | Effect |
 | --- | --- |
-| **Double Load** | Each brick spent from your supply places up to two bricks at one site. Choose 5 to place up to 10. |
-| **Split Build** | Choose bricks and a site, then repeat at a different site. Both placements resolve together and share the turn limit. |
+| **Double Load** | Each brick spent from your supply places up to two bricks at one site. Choose 5 to place up to 10. The turn limit applies to the bricks taken from your supply. |
+| **Split Build** | Choose bricks and queue the first site. Then choose bricks and a different site. Both placements resolve together and share the turn limit. Use **Undo** to clear the first site before submitting. |
 
 ## Computer strategies
 
@@ -73,51 +73,19 @@ The whole table shares one copy of each card. Each player can use one card per g
 | **Normal** | Looks up to three moves ahead using the projected stars, opportunities to finish buildings, and remaining resources. |
 | **Hard** | Uses iterative deepening, alpha–beta pruning, and a cache to look up to twelve moves ahead. It runs in a Web Worker with a 180,000-node search budget and falls back to Normal if the worker fails or times out. |
 
-Open **Think it through** during a game to compare the Easy and Normal suggestions for the current position.
+Open **Think it through** under the building list for a move suggestion. In two-player games, it shows both Easy and Normal suggestions.
 
 ## Project structure
 
-```text
-.
-├── src/
-│   ├── main.tsx               # React entry point
-│   ├── styles.css             # Game layout, responsive styles, and dialogs
-│   ├── game/
-│   │   ├── engine.ts          # Match state, legal moves, and scoring
-│   │   ├── engine.test.ts     # Rules and strategy tests
-│   │   ├── planner.ts         # Move selection for all three AI levels
-│   │   └── bot.worker.ts      # Background search for Hard mode
-│   └── ui/
-│       ├── App.tsx            # Match flow, scoreboard, and turn controls
-│       ├── Setup.tsx          # Game modes, players, and city settings
-│       ├── Guide.tsx          # In-game rules and first-turn example
-│       ├── Dialog.tsx         # Shared modal dialog
-│       ├── City.tsx           # Interactive city map
-│       ├── BuildingArt.tsx    # Building thumbnails
-│       ├── town.ts            # Map layout and construction animations
-│       ├── townBuildings.ts   # Building illustrations
-│       ├── townPainter.ts     # Canvas drawing primitives and projection
-│       ├── townScenery.ts     # Trees, street furniture, and vehicles
-│       ├── gameAudio.ts       # Sound and music synthesis
-│       └── useGameAudio.ts    # Sound opt-in and match audio cues
-├── tests/
-│   └── game.spec.ts           # Browser tests with Playwright
-├── drecco/
-│   ├── index.md               # Course site metadata and rules
-│   └── thumbnail.png          # Course site preview image
-├── scripts/
-│   └── package-drecco.mjs     # Assemble the submission folder and ZIP
-├── README.md                  # Rules, development, and submission guide
-├── index.html                 # HTML entry point for Vite
-├── package.json               # Dependencies and npm commands
-├── package-lock.json          # Locked dependency versions
-├── playwright.config.ts      # Browser test settings
-├── postcss.config.mjs         # Tailwind CSS integration
-├── tsconfig.json              # TypeScript settings
-└── vite.config.ts             # Dev server, production builds, and unit tests
-```
-
-The TypeScript engine validates moves and returns the next match state. The React UI displays that state, the Canvas map draws the city, and the computer uses the same engine to evaluate moves. The game runs entirely in the browser.
+| Path | Responsibility |
+| --- | --- |
+| [`src/game/`](src/game/) | TypeScript rules engine, move planner, and Hard-mode Web Worker. The computer and UI use the same rules engine. |
+| [`src/ui/`](src/ui/) | React interface, Canvas city map, in-game guide, and synthesized audio. |
+| [`src/styles.css`](src/styles.css) | Responsive layout, glass surfaces, and motion and transparency preferences. |
+| [`src/game/engine.test.ts`](src/game/engine.test.ts) | Unit tests for rules and strategy. |
+| [`tests/game.spec.ts`](tests/game.spec.ts) | Chromium gameplay and interface tests. |
+| [`drecco/`](drecco/) | Source metadata and thumbnail for the course site. |
+| [`scripts/package-drecco.mjs`](scripts/package-drecco.mjs) | Assembles the course folder and ZIP with third-party notices. |
 
 ## Development
 
@@ -133,19 +101,26 @@ npm run build
 | Command | What it does |
 | --- | --- |
 | `npm test` | Runs the Vitest rules and AI tests. |
-| `npm run test:e2e` | Starts a local test server and checks gameplay, setup, help, sound, and keyboard focus in Chromium. |
+| `npm run test:e2e` | Uses the local Vite server on port 5173 and tests gameplay, desktop and mobile layouts, sound, and keyboard focus in Chromium. |
 | `npm run build` | Checks types and builds the standard static site to `dist/`. |
 | `npm run preview` | Serves the standard production build locally. Run it after `npm run build`. |
+| `npm run build:drecco` | Builds the self-contained game at `dist/drecco/iframe.html`. |
 | `npm run package:drecco` | Builds the standalone HTML and assembles the course submission. Requires the `zip` command. |
 
 When changing a rule, update the engine tests, the [in-game guide](src/ui/Guide.tsx), and the [course game description](drecco/index.md) alongside this README.
 
 ## Dr. Ecco submission
 
-Run `npm run package:drecco` from the repository root to build these artifacts. If you're also running the standard build, package the submission last.
+Run the packaging command from the repository root after the standard build. The standard build clears `dist/`. The packaging command needs `zip` on your PATH.
+
+```sh
+npm run package:drecco
+unzip -t dist/drecco/last-brick.zip
+```
 
 ```text
 dist/drecco/
+├── iframe.html
 ├── last-brick.zip
 └── content/games/2026/last-brick/
     ├── iframe.html
@@ -153,9 +128,10 @@ dist/drecco/
     └── thumbnail.png
 ```
 
-- **`iframe.html`** is the offline game. It embeds the JavaScript, CSS, fonts, Hard-mode worker, and bundled third-party license notices. Open this copy directly in a browser to test the package.
+- Open **`content/games/2026/last-brick/iframe.html`** directly in a browser to test the submission copy. It embeds the JavaScript, CSS, fonts, Hard-mode worker, and third-party notices.
+- **`last-brick.zip`** contains the `last-brick/` folder with the three submission files.
 - **`index.md`** contains the game title, author credit, rules, and iframe height for the course site.
-- **`thumbnail.png`** is the 320 × 240 image used in the Dr. Ecco game list.
+- **`thumbnail.png`** is the 640 × 480 animated PNG (APNG) used in the Dr. Ecco game list. It loops every 4.2 seconds.
 
 To preview the course page, copy the generated `last-brick/` folder to `content/games/2026/` in a local checkout of Dr. Ecco. With Zola 0.19 or newer installed, run `zola serve` from that checkout and open the [local Last Brick page](http://127.0.0.1:1111/games/2026/last-brick/). Check the embedded game and the site's **Open Game in Popup Window** button.
 

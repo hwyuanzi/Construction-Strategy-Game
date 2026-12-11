@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BRICK_BUDGET, bricksLeft, createMatch, DEFAULT_TURN_LIMIT, delivery, isCardAvailable, isCopyCoolingDown, isSiteOpen, playMove, ROUNDS, SKIP_LIMIT, SKIP_TURN, turnsUntilOpen } from './engine'
-import type { Match, TurnAction } from './engine'
+import { BRICK_BUDGET, bricksLeft, createMatch, DEFAULT_TURN_LIMIT, delivery, isCardAvailable, isCopyCoolingDown, isSiteOpen, playMove, previewBonusBuild, ROUNDS, SKIP_LIMIT, SKIP_TURN, turnsUntilOpen } from './engine'
+import type { BonusBuildAction, BuildAction, Match, TurnAction } from './engine'
 import { chooseMove, HARD_NODE_LIMIT, searchMove } from './planner'
 
 function build(match: Match, site: number, bricks: number, card?: 'doubleLoad') {
@@ -13,33 +13,19 @@ function perfectMargin(match: Match, memo = new Map<string, number>()): number {
 
   const closed = match.sites.map((_, site) => turnsUntilOpen(match, site))
   const copies = match.sites.map((_, site) => isCopyCoolingDown(match, site))
-  const key = JSON.stringify([match.moves.length, match.progress, match.reserves, closed, copies, match.skips, match.cards])
+  const key = JSON.stringify([match.moves.length, match.progress, match.reserves, closed, copies, match.skips])
   const cached = memo.get(key)
   if (cached !== undefined) return cached
 
-  const actions: TurnAction[] = [SKIP_TURN]
-  const open = Array.from(match.sites.keys()).filter(site => isSiteOpen(match, site))
-  for (const site of open) {
-    const left = bricksLeft(match, site)
-    for (let bricks = 1; bricks <= Math.min(left, load.bricks); bricks++) {
-      actions.push({ placements: [{ site, bricks }] })
-    }
-    if (isCardAvailable(match, load.player, 'doubleLoad')) {
-      for (let bricks = 1; bricks <= Math.min(Math.ceil(left / 2), load.bricks); bricks++) {
-        actions.push({ placements: [{ site, bricks }], card: 'doubleLoad' })
-      }
-    }
-    if (isCardAvailable(match, load.player, 'splitBuild')) {
-      for (const other of open.filter(target => target > site)) {
-        for (let a = 1; a <= Math.min(left, load.bricks - 1); a++) {
-          for (let b = 1; b <= Math.min(bricksLeft(match, other), load.bricks - a); b++) {
-            actions.push({ placements: [{ site, bricks: a }, { site: other, bricks: b }], card: 'splitBuild' })
-          }
-        }
-      }
+  const singles = exhaustiveBuilds(match, load.player, load.bricks)
+  const actions: TurnAction[] = [SKIP_TURN, ...singles]
+  for (const first of singles) {
+    if (!first.card) continue
+    const preview = previewBonusBuild(match, { ...first, card: first.card })!
+    for (const second of exhaustiveBuilds(preview.match, load.player, preview.bricksRemaining)) {
+      if (second.card) actions.push({ ...first, followUp: { ...second, card: second.card } })
     }
   }
-
   let best = -Infinity
   for (const action of actions) {
     const next = playMove(match, action)
@@ -47,6 +33,33 @@ function perfectMargin(match: Match, memo = new Map<string, number>()): number {
   }
   memo.set(key, best)
   return best
+}
+
+function exhaustiveBuilds(match: Match, player: number, limit: number) {
+  const actions: BuildAction[] = []
+  const open = Array.from(match.sites.keys()).filter(site => isSiteOpen(match, site))
+  for (const site of open) {
+    const left = bricksLeft(match, site)
+    for (let bricks = 1; bricks <= Math.min(left, limit); bricks++) {
+      actions.push({ placements: [{ site, bricks }] })
+    }
+    if (isCardAvailable(match, player, 'doubleLoad')) {
+      for (let bricks = 1; bricks <= Math.min(Math.ceil(left / 2), limit); bricks++) {
+        actions.push({ placements: [{ site, bricks }], card: 'doubleLoad' })
+      }
+    }
+    if (isCardAvailable(match, player, 'splitBuild')) {
+      for (const other of open.filter(target => target > site)) {
+        for (let a = 1; a <= Math.min(left, limit - 1); a++) {
+          for (let b = 1; b <= Math.min(bricksLeft(match, other), limit - a); b++) {
+            actions.push({ placements: [{ site, bricks: a }, { site: other, bricks: b }], card: 'splitBuild' })
+          }
+        }
+      }
+    }
+  }
+
+  return actions
 }
 
 describe('a match', () => {
@@ -173,13 +186,13 @@ describe('a match', () => {
   })
 })
 
-describe('shared bonus cards', () => {
+describe('personal bonus cards', () => {
   it('doubles five bricks into ten and charges only for the doubled bricks that fit', () => {
     const initial = createMatch()
     const doubled = build(initial, 2, 5, 'doubleLoad')
     expect(doubled.moves[0]).toMatchObject({ placements: [{ bricks: 10 }], card: 'doubleLoad' })
     expect(doubled.reserves).toEqual([25, 30])
-    expect(doubled.cards).toEqual({ doubleLoad: 0, splitBuild: null })
+    expect(doubled.cards).toEqual([{ doubleLoad: 1 }, {}])
     expect(bricksLeft(doubled, 2)).toBe(4)
 
     const oddRemainder = build(initial, 1, 1)
@@ -192,23 +205,48 @@ describe('shared bonus cards', () => {
     expect(build(limited, 1, 3, 'doubleLoad').scores[0]).toBe(4)
   })
 
-  it('lets a different player use the remaining card once across the whole table', () => {
-    const initial = createMatch({ players: 3 })
-    const placements = [{ site: 0, bricks: 3 }, { site: 1, bricks: 5 }]
-    const split = playMove(initial, { placements, card: 'splitBuild' })
-    expect(split.moves[0]).toMatchObject({ placements, stars: 0 })
-    expect(split.reserves).toEqual([22, 30, 30])
-    expect(split.cards).toEqual({ splitBuild: 0, doubleLoad: null })
-    expect(playMove(split, { placements, card: 'splitBuild' })).toBe(split)
-    expect(isCardAvailable(split, 0, 'doubleLoad')).toBe(false)
-    expect(isCardAvailable(split, 1, 'doubleLoad')).toBe(true)
+  it('lets each player use both cards once in either order and refreshes them next round', () => {
+    const initial = createMatch({ turnLimit: 4 })
+    const split: BonusBuildAction = { placements: [{ site: 0, bricks: 1 }, { site: 1, bricks: 1 }], card: 'splitBuild' }
+    const double: BonusBuildAction = { placements: [{ site: 2, bricks: 2 }], card: 'doubleLoad' }
+    expect(playMove(initial, { ...double, followUp: double })).toBe(initial)
+    expect(playMove(initial, { ...split, followUp: split })).toBe(initial)
+    expect(playMove(initial, { ...split, followUp: { ...double, placements: [{ site: 2, bricks: 3 }] } })).toBe(initial)
 
-    const again = playMove(playMove(split, SKIP_TURN), SKIP_TURN)
-    expect(build(again, 2, 5, 'doubleLoad')).toBe(again)
-    const doubled = build(split, 2, 5, 'doubleLoad')
-    expect(doubled.cards).toEqual({ splitBuild: 0, doubleLoad: 1 })
-    expect(build(doubled, 2, 5, 'doubleLoad')).toBe(doubled)
-    expect(playMove(doubled, { placements, card: 'splitBuild' })).toBe(doubled)
+    const first = playMove(initial, { ...split, followUp: double })
+    expect(first.moves).toHaveLength(1)
+    expect(first.moves[0]).toMatchObject({ card: 'splitBuild', secondCard: 'doubleLoad', stars: 0 })
+    expect(first.progress).toEqual([2, 4, 5])
+    expect(first.reserves).toEqual([26, 30])
+    for (const { card } of [split, double]) {
+      expect(isCardAvailable(first, 0, card)).toBe(false)
+      expect(isCardAvailable(first, 1, card)).toBe(true)
+    }
+
+    const second = playMove(first, { ...double, followUp: split })
+    expect(second.progress).toEqual([3, 5, 9])
+    expect(second.reserves).toEqual([26, 26])
+    expect(second.cards).toEqual([{ splitBuild: 1, doubleLoad: 1 }, { splitBuild: 1, doubleLoad: 1 }])
+    expect(delivery(second)).toMatchObject({ player: 0, round: 2 })
+    for (const { card } of [split, double]) {
+      expect(isCardAvailable(second, 0, card)).toBe(true)
+      expect(isCardAvailable(second, 1, card)).toBe(true)
+    }
+  })
+
+  it('applies the second build to updated site progress and shares the actual brick cost', () => {
+    const initial = createMatch({ turnLimit: 6 })
+    const double: BonusBuildAction = { card: 'doubleLoad', placements: [{ site: 1, bricks: 2 }] }
+    const split: BonusBuildAction = { card: 'splitBuild', placements: [{ site: 1, bricks: 2 }, { site: 0, bricks: 2 }] }
+    const finished = playMove(initial, { ...double, followUp: split })
+    expect(finished.moves[0]).toMatchObject({ placements: [{ site: 1, before: 3, bricks: 6, stars: 4 }, { site: 0, bricks: 2 }] })
+    expect(finished.reserves).toEqual([24, 30])
+    expect(turnsUntilOpen(finished, 1)).toBe(2)
+
+    const oversized: BonusBuildAction = { card: 'doubleLoad', placements: [{ site: 0, bricks: 6 }] }
+    expect(playMove(initial, { ...oversized, followUp: split })).toBe(initial)
+    const withSurplus = playMove(initial, { ...oversized, followUp: { ...split, placements: [{ site: 1, bricks: 1 }, { site: 2, bricks: 3 }] } })
+    expect(withSurplus.reserves).toEqual([24, 30])
   })
 
   it('only accepts two distinct open sites and validates both placements before spending the card', () => {
@@ -255,7 +293,7 @@ describe('shared bonus cards', () => {
 })
 
 describe('computer strategies', () => {
-  const spentCards = { doubleLoad: 0, splitBuild: 1 }
+  const spentCards = [{ doubleLoad: 1, splitBuild: 1 }, { doubleLoad: 1, splitBuild: 1 }]
 
   it('lets Normal choose fewer bricks than Easy for the same site', () => {
     const match = { ...createMatch({ sites: ['skyscraper'], turnLimit: 3, rounds: 2 }), progress: [9], cards: spentCards }
@@ -287,10 +325,11 @@ describe('computer strategies', () => {
     expect(hard.depth).toBe(6)
     expect(hard.nodes).toBeGreaterThan(normal.nodes)
     const next = playMove(match, hard.action)
-    expect(next.moves[0].stars - perfectMargin(next)).toBe(perfectMargin(match))
+    const memo = new Map<string, number>()
+    expect(next.moves[0].stars - perfectMargin(next, memo)).toBe(perfectMargin(match, memo))
   })
 
-  it('uses a shared Double Load to finish and avoids exhausted skips at every difficulty', () => {
+  it('uses Double Load to finish and avoids exhausted skips at every difficulty', () => {
     const match = { ...createMatch({ sites: ['commercial'], turnLimit: 3, rounds: 1 }), skips: [0, 0] }
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const action = chooseMove(match, difficulty)!
@@ -305,18 +344,18 @@ describe('computer strategies', () => {
         'library', 'commercial', 'apartment', 'skyscraper', 'commercial', 'apartment'],
     })
     const hard = searchMove(match, 'hard')!
-    expect(hard.depth).toBeGreaterThan(3)
+    expect(hard.depth).toBeGreaterThanOrEqual(3)
     expect(hard.nodes).toBeLessThanOrEqual(HARD_NODE_LIMIT)
     expect(playMove(match, hard.action).moves).toHaveLength(1)
   })
 
-  it('uses the remaining Split Build for the highest reward on the final turn', () => {
-    const initial = createMatch({ sites: ['house', 'house', 'skyscraper'], rounds: 1 })
-    const match = build(initial, 2, 1, 'doubleLoad')
+  it('uses both cards for the highest reward on the final turn', () => {
+    const initial = { ...createMatch({ rounds: 1 }), progress: [1, 6, 9] }
+    const match = build(initial, 2, 2, 'doubleLoad')
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const action = chooseMove(match, difficulty)!
-      expect(action).toEqual({ placements: [{ site: 0, bricks: 4 }, { site: 1, bricks: 4 }], card: 'splitBuild' })
-      expect(playMove(match, action).scores[1]).toBe(4)
+      expect(action).toMatchObject({ card: 'splitBuild', followUp: { card: 'doubleLoad' } })
+      expect(playMove(match, action).scores[1]).toBe(13)
     }
   })
 })

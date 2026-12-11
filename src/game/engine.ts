@@ -34,6 +34,11 @@ export interface Placement {
 export interface BuildAction {
   placements: readonly Placement[]
   card?: BonusCard
+  followUp?: BonusBuildAction
+}
+
+export interface BonusBuildAction extends Pick<BuildAction, 'placements'> {
+  card: BonusCard
 }
 
 interface PassAction {
@@ -52,6 +57,7 @@ interface BuildMove {
   player: number
   placements: readonly PlacementResult[]
   card?: BonusCard
+  secondCard?: BonusCard
   stars: number
 }
 
@@ -74,7 +80,7 @@ export interface Match {
   reopensAt: readonly number[]
   reserves: readonly number[]
   skips: readonly number[]
-  cards: Readonly<Record<BonusCard, number | null>>
+  cards: readonly Readonly<Partial<Record<BonusCard, number>>>[]
   scores: readonly number[]
   moves: readonly Move[]
 }
@@ -106,7 +112,7 @@ export function createMatch({
     reopensAt: sites.map(() => 0),
     reserves: Array.from({ length: players }, () => BRICK_BUDGET),
     skips: Array.from({ length: players }, () => SKIP_LIMIT),
-    cards: { doubleLoad: null, splitBuild: null },
+    cards: Array.from({ length: players }, () => ({})),
     scores: Array.from({ length: players }, () => 0),
     moves: [],
   }
@@ -147,13 +153,13 @@ export function isSiteOpen(match: Match, site: number, ahead = 0) {
   return turnsUntilOpen(match, site) <= ahead && (ahead > 0 || !isCopyCoolingDown(match, site))
 }
 
-export function isCardAvailable(match: Match, player: number, card: BonusCard) {
-  return match.cards[card] === null && match.cards.doubleLoad !== player && match.cards.splitBuild !== player
+export function isCardAvailable(match: Match, player: number, card: BonusCard, round = delivery(match)?.round) {
+  return round !== undefined && match.cards[player]?.[card] !== round
 }
 
 export function maxBuildLimit(match: Match, load: ReturnType<typeof delivery>) {
   if (!load) return 0
-  return isCardAvailable(match, load.player, 'doubleLoad') ? load.bricks * 2 : load.bricks
+  return isCardAvailable(match, load.player, 'doubleLoad', load.round) ? load.bricks * 2 : load.bricks
 }
 
 export function canPlaceBricks(match: Match, load = delivery(match)) {
@@ -180,19 +186,48 @@ export function playMove(match: Match, action: TurnAction): Match {
     }
   }
 
-  const { placements, card } = action
-  if (card && !isCardAvailable(match, player, card)) return match
+  const { card, followUp } = action
+  if (followUp && (!card || !followUp.card)) return match
+  const first = resolveBuild(match, action, load)
+  if (!first) return match
+  const second = followUp && resolveBuild(first.match, followUp, { ...load, bricks: first.bricksRemaining })
+  if (followUp && !second) return match
+
+  const placements = first.placements
+  for (const placement of second ? second.placements : []) {
+    const sameSite = placements.findIndex(previous => previous.site === placement.site)
+    if (sameSite === -1) placements.push(placement)
+    else {
+      const previous = placements[sameSite]
+      placements[sameSite] = { ...placement, before: previous.before, bricks: previous.bricks + placement.bricks }
+    }
+  }
+  const stars = first.stars + (second?.stars ?? 0)
+  return {
+    ...(second?.match ?? first.match),
+    moves: [...match.moves, { player, placements, stars, ...(card && { card }), ...(followUp && { secondCard: followUp.card }) }],
+  }
+}
+
+export function previewBonusBuild(match: Match, action: BonusBuildAction) {
+  const load = delivery(match)
+  return load && resolveBuild(match, action, load)
+}
+
+function resolveBuild(match: Match, { placements, card }: Pick<BuildAction, 'placements' | 'card'>,
+  { player, round, bricks: limit }: NonNullable<ReturnType<typeof delivery>>) {
+  if (card && (!Object.hasOwn(BONUS_CARDS, card) || !isCardAvailable(match, player, card, round))) return
   if (card === 'splitBuild') {
-    if (placements.length !== 2 || placements[0].site === placements[1].site) return match
-  } else if (placements.length !== 1) return match
+    if (placements.length !== 2 || placements[0].site === placements[1].site) return
+  } else if (placements.length !== 1) return
 
   let requested = 0
   for (const { site, bricks } of placements) {
     if (!Number.isInteger(site) || site < 0 || site >= match.sites.length || !isSiteOpen(match, site) ||
-      !Number.isInteger(bricks) || bricks < 1) return match
+      !Number.isInteger(bricks) || bricks < 1) return
     requested += bricks
   }
-  if (requested > load.bricks) return match
+  if (requested > limit) return
 
   const progress = [...match.progress]
   const reopensAt = [...match.reopensAt]
@@ -212,9 +247,9 @@ export function playMove(match: Match, action: TurnAction): Match {
     return { site, before, bricks, stars: earned }
   })
   scores[player] += stars
-  const cards = card ? { ...match.cards, [card]: player } : match.cards
+  const cards = card ? match.cards.map((used, index) => index === player ? { ...used, [card]: round } : used) : match.cards
   return {
-    ...match, progress, reopensAt, scores, reserves, cards,
-    moves: [...match.moves, { player, placements: results, stars, ...(card ? { card } : {}) }],
+    match: { ...match, progress, reopensAt, scores, reserves, cards },
+    placements: results, stars, bricksRemaining: limit - (match.reserves[player] - reserves[player]),
   }
 }
